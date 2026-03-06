@@ -1,0 +1,6 @@
+{
+    "chat.tools.terminal.autoApprove": {
+        "deno": true,
+        "Get-Command": true
+    }
+}

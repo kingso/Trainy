@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trainy — Wales Live Rail</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Info overlay panels -->
+  <div id="ui-overlay">
+    <div id="header-bar">
+      <h1>Trainy</h1>
+      <span id="clock"></span>
+      <span id="train-count"></span>
+    </div>
+
+    <div id="search-panel">
+      <input type="text" id="search-input" placeholder="Search station..." autocomplete="off">
+      <ul id="search-results"></ul>
+    </div>
+
+    <div id="filter-panel">
+      <h3>Operators</h3>
+      <div id="filter-list"></div>
+    </div>
+
+    <div id="detail-panel" class="hidden">
+      <button id="detail-close">&times;</button>
+      <div id="detail-content"></div>
+    </div>
+
+    <div id="station-panel" class="hidden">
+      <button id="station-close">&times;</button>
+      <div id="station-content"></div>
+    </div>
+
+    <div id="time-controls">
+      <button id="time-play" title="Play/Pause">&#9654;</button>
+      <input type="range" id="time-slider" min="0" max="1440" value="0" step="1">
+      <span id="time-display">00:00</span>
+      <select id="time-speed">
+        <option value="1">1x</option>
+        <option value="5">5x</option>
+        <option value="15">15x</option>
+        <option value="60" selected>60x</option>
+      </select>
+      <button id="time-live" title="Return to live">LIVE</button>
+    </div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://esm.sh/three@0.170.0",
+      "three/addons/": "https://esm.sh/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="/client/main.js"></script>
+</body>
+</html>

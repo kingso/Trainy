@@ -1,0 +1,15 @@
+{
+  "tasks": {
+    "dev": "deno run --allow-net --allow-read --allow-env --watch src/server/main.ts",
+    "start": "deno run --allow-net --allow-read --allow-env src/server/main.ts",
+    "live": "DATA_PROVIDER=live deno run --allow-net --allow-read --allow-env src/server/main.ts"
+  },
+  "compilerOptions": {
+    "lib": ["dom", "dom.iterable", "esnext"]
+  },
+  "imports": {
+    "@oak/oak": "jsr:@oak/oak@^17",
+    "three": "https://esm.sh/three@0.170.0",
+    "three/addons/": "https://esm.sh/three@0.170.0/examples/jsm/"
+  }
+}

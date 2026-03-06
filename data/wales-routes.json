@@ -1,0 +1,202 @@
+[
+  {
+    "id": "main-line-west",
+    "name": "South Wales Main Line (Cardiff → Swansea)",
+    "operator": "GW",
+    "operatorName": "Great Western Railway",
+    "color": "#0a493e",
+    "stations": ["NWP","CDF","BGN","PTA","NTH","SWA"],
+    "typicalFrequencyMins": 30,
+    "typicalJourneyMins": [0, 12, 30, 45, 52, 60]
+  },
+  {
+    "id": "west-wales",
+    "name": "West Wales Line (Swansea → Carmarthen)",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["SWA","LLE","CMN"],
+    "typicalFrequencyMins": 60,
+    "typicalJourneyMins": [0, 18, 40]
+  },
+  {
+    "id": "pembroke-coast",
+    "name": "Pembroke Coast (Carmarthen → Pembroke Dock)",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["CMN","TEN","PMD"],
+    "typicalFrequencyMins": 120,
+    "typicalJourneyMins": [0, 60, 80]
+  },
+  {
+    "id": "milford-haven",
+    "name": "Milford Haven Line",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["CMN","HVF","MFH"],
+    "typicalFrequencyMins": 120,
+    "typicalJourneyMins": [0, 70, 85]
+  },
+  {
+    "id": "cambrian-line",
+    "name": "Cambrian Line (Shrewsbury → Aberystwyth)",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["SHR","WLP","NWT","CWS","MCN","DVY","BRH","AYW"],
+    "typicalFrequencyMins": 120,
+    "typicalJourneyMins": [0, 25, 40, 50, 65, 75, 85, 95]
+  },
+  {
+    "id": "cambrian-coast",
+    "name": "Cambrian Coast (Dovey Jn → Pwllheli)",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["DVY","TYW","BRM","PTM","PWL"],
+    "typicalFrequencyMins": 120,
+    "typicalJourneyMins": [0, 20, 50, 70, 90]
+  },
+  {
+    "id": "valleys-merthyr",
+    "name": "Merthyr Line",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["CDF","CDQ","PPD","MER"],
+    "typicalFrequencyMins": 30,
+    "typicalJourneyMins": [0, 3, 20, 55]
+  },
+  {
+    "id": "valleys-treherbert",
+    "name": "Treherbert Line",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["CDF","CDQ","PPD","TRH"],
+    "typicalFrequencyMins": 30,
+    "typicalJourneyMins": [0, 3, 20, 50]
+  },
+  {
+    "id": "valleys-aberdare",
+    "name": "Aberdare Line",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["CDF","CDQ","PPD","ABA"],
+    "typicalFrequencyMins": 30,
+    "typicalJourneyMins": [0, 3, 20, 45]
+  },
+  {
+    "id": "valleys-rhymney",
+    "name": "Rhymney Line",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["CDF","CDQ","CYS","HLL","CPH","RHY"],
+    "typicalFrequencyMins": 30,
+    "typicalJourneyMins": [0, 3, 5, 8, 18, 45]
+  },
+  {
+    "id": "ebbw-vale",
+    "name": "Ebbw Vale Line",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["CDF","NWP","PPL","EBV"],
+    "typicalFrequencyMins": 60,
+    "typicalJourneyMins": [0, 12, 25, 50]
+  },
+  {
+    "id": "barry-island",
+    "name": "Barry Island Line",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["CDF","CDQ","RDR","BRY","BYI"],
+    "typicalFrequencyMins": 30,
+    "typicalJourneyMins": [0, 3, 12, 28, 32]
+  },
+  {
+    "id": "vale-glamorgan",
+    "name": "Vale of Glamorgan Line",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["CDF","RIA","LWM","BGN"],
+    "typicalFrequencyMins": 60,
+    "typicalJourneyMins": [0, 25, 35, 50]
+  },
+  {
+    "id": "north-wales-coast",
+    "name": "North Wales Coast Line",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["CTR","FLN","PRT","RHL","LLJ","BNG","HHD"],
+    "typicalFrequencyMins": 60,
+    "typicalJourneyMins": [0, 15, 25, 30, 45, 60, 80]
+  },
+  {
+    "id": "llandudno-branch",
+    "name": "Llandudno Branch",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["LLJ","LLD"],
+    "typicalFrequencyMins": 60,
+    "typicalJourneyMins": [0, 8]
+  },
+  {
+    "id": "wrexham-chester",
+    "name": "Wrexham – Chester",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["WRX","CTR"],
+    "typicalFrequencyMins": 60,
+    "typicalJourneyMins": [0, 22]
+  },
+  {
+    "id": "marches-line",
+    "name": "Marches Line (Cardiff → Shrewsbury)",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["CDF","NWP","CWM","PPL","AGV","HFD","SHR"],
+    "typicalFrequencyMins": 60,
+    "typicalJourneyMins": [0, 12, 22, 28, 40, 70, 105]
+  },
+  {
+    "id": "maesteg-line",
+    "name": "Maesteg Line",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["CDF","BGN","TDU","MST"],
+    "typicalFrequencyMins": 60,
+    "typicalJourneyMins": [0, 30, 40, 50]
+  },
+  {
+    "id": "cheltenham-cardiff",
+    "name": "Cheltenham Spa / Gloucester → Cardiff",
+    "operator": "XC",
+    "operatorName": "CrossCountry",
+    "color": "#660f21",
+    "stations": ["LYD","CPW","CDT","STJ","NWP","CDF"],
+    "typicalFrequencyMins": 120,
+    "typicalJourneyMins": [0, 12, 20, 24, 30, 42]
+  },
+  {
+    "id": "penarth-line",
+    "name": "Penarth Line",
+    "operator": "TfW",
+    "operatorName": "Transport for Wales",
+    "color": "#e4002b",
+    "stations": ["CDF","CDQ","PEN"],
+    "typicalFrequencyMins": 30,
+    "typicalJourneyMins": [0, 3, 15]
+  }
+]
