@@ -16,6 +16,7 @@ import type {
   TrainDataProvider,
   TrainService,
 } from "./data-provider.ts";
+import type { TrackNetwork } from "./track-network.ts";
 
 // ── Operator colours for 3D map markers ────────
 
@@ -98,6 +99,7 @@ export class RailDataProvider implements TrainDataProvider {
   private baseUrl: string;
   private stations: Station[];
   private stationMap: Map<string, Station>;
+  private trackNetwork: TrackNetwork | null;
 
   // Caches
   private serviceCache = new Map<string, { data: TrainService; ts: number }>();
@@ -117,11 +119,13 @@ export class RailDataProvider implements TrainDataProvider {
     apiKey: string,
     stations: Station[],
     baseUrl = "https://api1.raildata.org.uk/1010-live-departure-board-dep1_2/LDBWS/api/20220120",
+    trackNetwork?: TrackNetwork,
   ) {
     this.apiKey = apiKey;
     this.stations = stations;
     this.stationMap = new Map(stations.map((s) => [s.crs, s]));
     this.baseUrl = baseUrl;
+    this.trackNetwork = trackNetwork ?? null;
   }
 
   // ── Background polling ───────────────────────
@@ -482,12 +486,20 @@ export class RailDataProvider implements TrainDataProvider {
       }
     }
 
-    const lat = fromLat + (toLat - fromLat) * seg;
-    const lng = fromLng + (toLng - fromLng) * seg;
+    // Track-snapped interpolation when available
+    const snapped = this.trackNetwork
+      ? this.trackNetwork.interpolate(
+          cps[fromIdx].station, cps[toIdx].station, seg,
+          fromLat, fromLng, toLat, toLng,
+        )
+      : null;
+    const lat = snapped ? snapped.lat : fromLat + (toLat - fromLat) * seg;
+    const lng = snapped ? snapped.lng : fromLng + (toLng - fromLng) * seg;
     const totalDur = last - first;
     const overall = totalDur > 0 ? clamp01((nowMin - first) / totalDur) : 0;
-    const bearing =
-      Math.atan2(toLng - fromLng, toLat - fromLat) * (180 / Math.PI);
+    const bearing = snapped
+      ? snapped.bearing
+      : Math.atan2(toLng - fromLng, toLat - fromLat) * (180 / Math.PI);
 
     return {
       lat,

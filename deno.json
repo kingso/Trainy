@@ -8,8 +8,6 @@
     "lib": ["dom", "dom.iterable", "esnext"]
   },
   "imports": {
-    "@oak/oak": "jsr:@oak/oak@^17",
-    "three": "https://esm.sh/three@0.170.0",
-    "three/addons/": "https://esm.sh/three@0.170.0/examples/jsm/"
+    "@oak/oak": "jsr:@oak/oak@^17"
   }
 }

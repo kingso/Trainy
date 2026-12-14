@@ -1,47 +1,67 @@
-import * as THREE from "three";
-import { createScene } from "./scene.js";
-import { renderStations, renderCoastline, renderStationLabels, renderRailNetwork, renderUrbanOverlay, RouteHighlighter } from "./tracks.js";
-import { TrainRenderer } from "./trains.js";
+import { createMap, flyTo } from "./map.js";
+import {
+  createStationLayer,
+  createStationLabelLayer,
+  createRouteHighlightLayer,
+  createRouteStopsLayer,
+  createSelectedTrainLayer,
+} from "./layers.js";
+import { TrainRenderer, createTrainLayer, createTrainTrailLayer, createTrainGlowLayer } from "./trains.js";
 import { UIController } from "./ui.js";
-import { latLngToWorld } from "./projection.js";
 
 // ── Bootstrap ────────────────────────────────────
 
-const container = document.getElementById("canvas-container");
-const { scene, camera, renderer, controls, composer } = createScene(container);
-
+const map = createMap("map");
 const ui = new UIController();
+
+// Wait for map to finish loading before adding layers
+await new Promise((resolve) => {
+  if (map.loaded()) resolve();
+  else map.on("load", resolve);
+});
 
 // ── Load Data ────────────────────────────────────
 
-const [stations, routes, coastline, railways] = await Promise.all([
+const [stations, routes] = await Promise.all([
   fetch("/api/stations").then((r) => r.json()),
   fetch("/api/routes").then((r) => r.json()),
-  fetch("/api/coastline").then((r) => r.json()),
-  fetch("/api/railways").then((r) => r.json()),
 ]);
 
-// ── Render Static Layers ─────────────────────────
+// ── Create Deck.gl Overlay ───────────────────────
 
-renderCoastline(scene, coastline);
-renderUrbanOverlay(scene, stations);
-renderRailNetwork(scene, railways);
-const stationGroup = renderStations(scene, stations);
-renderStationLabels(scene, stations, camera);
+const deckOverlay = new deck.MapboxOverlay({
+  interleaved: false,
+  layers: [],
+});
+map.addControl(deckOverlay);
+
+// ── Static Layers ────────────────────────────────
+
+const stationLayer = createStationLayer(stations, onStationClick);
+const labelLayer = createStationLabelLayer(stations);
+
+// Change cursor on station/train hover
+map.getCanvas().style.cursor = '';
+deckOverlay.setProps({
+  getCursor: ({isHovering}) => isHovering ? 'pointer' : '',
+});
 
 // ── Train Renderer ───────────────────────────────
 
-const trainRenderer = new TrainRenderer(scene);
-const routeHighlighter = new RouteHighlighter(scene, stations, railways);
+const trainRenderer = new TrainRenderer();
+
 let liveTrains = [];
 let operatorFilter = null;
+let showTrains = false;
 let selectedServiceId = null;
+let routeHighlightLayer = createRouteHighlightLayer(null);
+let routeStopsLayer = createRouteStopsLayer([]);
+let selectedTrainLayer = createSelectedTrainLayer(null);
 
 // ── UI Setup ─────────────────────────────────────
 
 ui.setStations(stations);
 
-// Build operator list from routes
 const operatorMap = new Map();
 for (const route of routes) {
   if (!operatorMap.has(route.operator)) {
@@ -54,6 +74,25 @@ for (const route of routes) {
 }
 ui.setupFilters(Array.from(operatorMap.values()));
 
+/** Rebuild operator filter panel from live train data (picks up all UK operators). */
+function refreshOperators(trains) {
+  let changed = false;
+  for (const t of trains) {
+    if (!operatorMap.has(t.operator)) {
+      operatorMap.set(t.operator, {
+        code: t.operator,
+        name: t.operatorName,
+        color: t.operatorColor,
+      });
+      changed = true;
+    }
+  }
+  if (changed) {
+    const ops = Array.from(operatorMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+    ui.setupFilters(ops);
+  }
+}
+
 // ── Data Fetching ────────────────────────────────
 
 async function fetchLiveTrains() {
@@ -63,137 +102,132 @@ async function fetchLiveTrains() {
     const resp = await fetch(url);
     if (resp.ok) {
       liveTrains = await resp.json();
+      refreshOperators(liveTrains);
     }
   } catch {
     // ignore network errors
   }
 }
 
-// Initial fetch
 await fetchLiveTrains();
-
-// Refresh every 2 seconds (mock data is fast)
 setInterval(fetchLiveTrains, 2000);
 
 // ── Event Handlers ───────────────────────────────
 
-// Operator filter
+function onStationClick(stn) {
+  flyTo(map, stn.lng, stn.lat, 12);
+  ui.showStationBoard(stn.crs, stn.name);
+}
+
+function onTrainClick(train) {
+  ui.showTrainDetail(train.serviceId);
+}
+
 ui.on("filterChange", (filter) => {
   operatorFilter = filter;
 });
 
-// Station select (from search)
+ui.on("showTrainsChange", (val) => {
+  showTrains = val;
+});
+
 ui.on("stationSelect", (stn) => {
-  const { x, z } = latLngToWorld(stn.lat, stn.lng);
-  // Fly camera to station
-  flyTo(x, z, 80);
-  // Show departure board
+  flyTo(map, stn.lng, stn.lat, 12);
   ui.showStationBoard(stn.crs, stn.name);
 });
 
-// Time change
 ui.on("timeChange", () => {
   fetchLiveTrains();
 });
 
-// Journey highlight
-ui.on("journeySelect", (service) => {
+ui.on("journeySelect", async (service) => {
   selectedServiceId = service.serviceId;
-  const liveTrain = liveTrains.find(t => t.serviceId === service.serviceId);
-  routeHighlighter.show(service, liveTrain);
+  const crsCodes = service.callingPoints.map((cp) => cp.station).join(",");
+  try {
+    const resp = await fetch(`/api/route?stops=${encodeURIComponent(crsCodes)}`);
+    if (resp.ok) {
+      const { path, stops } = await resp.json();
+      routeHighlightLayer = createRouteHighlightLayer(path);
+      routeStopsLayer = createRouteStopsLayer(stops);
+      updateLayers();
+    }
+  } catch { /* ignore */ }
 });
 
 ui.on("journeyDeselect", () => {
   selectedServiceId = null;
-  routeHighlighter.clear();
+  routeHighlightLayer = createRouteHighlightLayer(null);
+  routeStopsLayer = createRouteStopsLayer([]);
+  selectedTrainLayer = createSelectedTrainLayer(null);
+  updateLayers();
 });
 
-// Click handling — trains and stations
-const mouse = new THREE.Vector2();
-const raycaster = new THREE.Raycaster();
+// ── Layer Update ─────────────────────────────────
 
-renderer.domElement.addEventListener("click", (event) => {
-  mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
-  mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+let currentTrainData = [];
 
-  // Try trains first
-  const trainHit = trainRenderer.raycast(mouse, camera);
-  if (trainHit) {
-    ui.showTrainDetail(trainHit.serviceId);
-    return;
+function updateLayers() {
+  let visibleTrains;
+  if (showTrains) {
+    visibleTrains = currentTrainData;
+  } else if (selectedServiceId) {
+    visibleTrains = currentTrainData.filter(t => t.serviceId === selectedServiceId);
+  } else {
+    visibleTrains = [];
   }
-
-  // Try stations
-  raycaster.setFromCamera(mouse, camera);
-  const stationHits = raycaster.intersectObjects(stationGroup.children);
-  if (stationHits.length > 0) {
-    const stn = stationHits[0].object.userData;
-    if (stn.crs) {
-      ui.showStationBoard(stn.crs, stn.name);
-    }
-  }
-});
-
-// ── Camera Fly-to ────────────────────────────────
-
-function flyTo(x, z, distance) {
-  const target = new THREE.Vector3(x, 0, z);
-  const startPos = camera.position.clone();
-  const startTarget = controls.target.clone();
-  const endPos = new THREE.Vector3(x, distance, z + distance * 0.5);
-  const duration = 1.0;
-  let elapsed = 0;
-
-  function animateFly(dt) {
-    elapsed += dt;
-    const t = Math.min(elapsed / duration, 1);
-    const ease = t * (2 - t); // ease out
-
-    camera.position.lerpVectors(startPos, endPos, ease);
-    controls.target.lerpVectors(startTarget, target, ease);
-    controls.update();
-
-    if (t < 1) {
-      requestAnimationFrame(() => animateFly(1 / 60));
-    }
-  }
-  animateFly(0);
+  const glowLayer = createTrainGlowLayer(visibleTrains);
+  const trailLayer = createTrainTrailLayer(visibleTrains);
+  const trainLayer = createTrainLayer(visibleTrains, onTrainClick);
+  deckOverlay.setProps({
+    getCursor: ({isHovering}) => isHovering ? 'pointer' : '',
+    layers: [
+      routeHighlightLayer,
+      routeStopsLayer,
+      stationLayer,
+      labelLayer,
+      glowLayer,
+      trailLayer,
+      trainLayer,
+      selectedTrainLayer,
+    ],
+  });
 }
 
 // ── Animation Loop ───────────────────────────────
 
-const clock = new THREE.Clock();
+let lastTime = performance.now();
 let frameCount = 0;
 
 function animate() {
   requestAnimationFrame(animate);
 
-  const dt = clock.getDelta();
+  const now = performance.now();
+  const dt = Math.min((now - lastTime) / 1000, 0.1); // cap dt at 100ms
+  lastTime = now;
 
-  // Update controls
-  controls.update();
-
-  // Advance time
+  // Advance simulation time
   ui.advanceTime(dt);
 
-  // Update trains
-    trainRenderer.update(liveTrains, operatorFilter, dt);
+  // Interpolate train positions
+  currentTrainData = trainRenderer.update(liveTrains, operatorFilter, dt);
 
-    // Update route highlight train marker
-    if (selectedServiceId) {
-      const liveTrain = liveTrains.find(t => t.serviceId === selectedServiceId);
-      routeHighlighter.updateTrainPosition(liveTrain, dt);
+  // Update selected train marker position
+  if (selectedServiceId) {
+    const liveTrain = currentTrainData.find(t => t.serviceId === selectedServiceId);
+    if (liveTrain) {
+      selectedTrainLayer = createSelectedTrainLayer(liveTrain._pos);
     }
+  }
 
-    // Update UI clock every 30 frames
-    frameCount++;
+  // Update Deck.gl layers
+  updateLayers();
+
+  // Update UI clock every 30 frames
+  frameCount++;
   if (frameCount % 30 === 0) {
     ui.updateClock();
     ui.updateTrainCount(trainRenderer.getTrainCount());
   }
-
-  // Render with bloom
-  composer.render();
 }
 
 animate();

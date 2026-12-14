@@ -3,18 +3,24 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Trainy — Wales Live Rail</title>
+  <title>Trainy — UK Live Rail</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <div id="canvas-container"></div>
+  <div id="map"></div>
 
   <!-- Info overlay panels -->
   <div id="ui-overlay">
     <div id="header-bar">
       <h1>Trainy</h1>
+      <span id="live-badge" class="live-badge">LIVE</span>
       <span id="clock"></span>
       <span id="train-count"></span>
+      <button id="show-trains-toggle" class="toggle-btn" title="Show/hide trains">Trains</button>
     </div>
 
     <div id="search-panel">
@@ -23,8 +29,8 @@
     </div>
 
     <div id="filter-panel">
-      <h3>Operators</h3>
-      <div id="filter-list"></div>
+      <h3 id="filter-toggle">Operators <span class="toggle-arrow">▶</span></h3>
+      <div id="filter-list" class="collapsed"></div>
     </div>
 
     <div id="detail-panel" class="hidden">
@@ -51,14 +57,8 @@
     </div>
   </div>
 
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://esm.sh/three@0.170.0",
-      "three/addons/": "https://esm.sh/three@0.170.0/examples/jsm/"
-    }
-  }
-  </script>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/deck.gl@9.1.7/dist.min.js"></script>
   <script type="module" src="/client/main.js"></script>
 </body>
 </html>

@@ -1,128 +1,206 @@
-import * as THREE from "three";
-import { latLngToWorld } from "./projection.js";
+// Deck.gl train visualization — replaces Three.js TrainRenderer
+// Uses deck.gl globals loaded via CDN
 
-const TRAIN_Y = 1.5;
 const PULSE_SPEED = 3.0;
+const LERP_FACTOR = 3; // units per second for position interpolation
+const TRAIL_LENGTH = 30; // server-reported positions to keep per trail
+
+/**
+ * Lerp helper for [lng, lat] coordinates.
+ */
+function lerpCoord(current, target, t) {
+  const f = Math.min(1, t);
+  return [
+    current[0] + (target[0] - current[0]) * f,
+    current[1] + (target[1] - current[1]) * f,
+  ];
+}
+
+/**
+ * Parse a CSS color string (hex like "#ff0000") into [r, g, b].
+ */
+function parseColor(colorStr) {
+  if (!colorStr || colorStr.length < 7) return [100, 100, 100];
+  const r = parseInt(colorStr.slice(1, 3), 16);
+  const g = parseInt(colorStr.slice(3, 5), 16);
+  const b = parseInt(colorStr.slice(5, 7), 16);
+  return [r, g, b];
+}
 
 export class TrainRenderer {
-  constructor(scene) {
-    this.scene = scene;
-    this.group = new THREE.Group();
-    this.group.name = "trains";
-    scene.add(this.group);
-
-    // Map serviceId → { mesh, targetPos, currentPos, data }
-    this.trainMeshes = new Map();
-
-    // Raycasting
-    this.raycaster = new THREE.Raycaster();
-    this.raycaster.params.Points = { threshold: 3 };
+  constructor() {
+    // Map serviceId → { currentPos: [lng, lat], targetPos: [lng, lat], data, time }
+    this.trainMap = new Map();
+    this.time = 0;
   }
 
-  /** Update train positions from live data. Smoothly interpolates. */
+  /**
+   * Update train state from live data. Call each frame.
+   * @param {Array} liveTrains — [{serviceId, lat, lng, operator, operatorColor, delayMins, ...}]
+   * @param {Set|null} operatorFilter — null = show all
+   * @param {number} dt — delta time in seconds
+   * @returns {Array} — array of interpolated train objects for Deck.gl layer
+   */
   update(liveTrains, operatorFilter, dt) {
+    this.time += dt;
     const activeIds = new Set();
 
     for (const train of liveTrains) {
-      // Apply operator filter
       if (operatorFilter && !operatorFilter.has(train.operator)) continue;
 
       activeIds.add(train.serviceId);
-      const { x, z } = latLngToWorld(train.lat, train.lng);
-      const targetPos = new THREE.Vector3(x, TRAIN_Y, z);
+      const targetPos = [train.lng, train.lat];
 
-      let entry = this.trainMeshes.get(train.serviceId);
+      let entry = this.trainMap.get(train.serviceId);
       if (!entry) {
-        // Create new train dot
-        const geo = new THREE.CircleGeometry(1.5, 12);
-        const mat = new THREE.MeshBasicMaterial({
-          color: new THREE.Color(train.operatorColor),
-          transparent: true,
-          opacity: 0.95,
-        });
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.rotation.x = -Math.PI / 2;
-        mesh.position.copy(targetPos);
-        mesh.userData = {
-          serviceId: train.serviceId,
-          isTrain: true,
-        };
-        this.group.add(mesh);
-
-        // Glow ring
-        const glowGeo = new THREE.RingGeometry(2.0, 3.5, 16);
-        const glowMat = new THREE.MeshBasicMaterial({
-          color: new THREE.Color(train.operatorColor),
-          transparent: true,
-          opacity: 0.2,
-          side: THREE.DoubleSide,
-        });
-        const glow = new THREE.Mesh(glowGeo, glowMat);
-        glow.rotation.x = -Math.PI / 2;
-        glow.position.copy(targetPos);
-        this.group.add(glow);
-
         entry = {
-          mesh,
-          glow,
-          targetPos: targetPos.clone(),
-          currentPos: targetPos.clone(),
+          currentPos: [...targetPos],
+          targetPos: [...targetPos],
           data: train,
           time: 0,
+          trail: [[...targetPos]],
         };
-        this.trainMeshes.set(train.serviceId, entry);
+        this.trainMap.set(train.serviceId, entry);
       } else {
-        entry.targetPos.copy(targetPos);
+        // Record trail point when server-reported position changes
+        if (entry.targetPos[0] !== targetPos[0] || entry.targetPos[1] !== targetPos[1]) {
+          entry.trail.push([...entry.targetPos]);
+          if (entry.trail.length > TRAIL_LENGTH) entry.trail.shift();
+        }
+        entry.targetPos = targetPos;
         entry.data = train;
       }
     }
 
-    // Remove trains no longer active
-    for (const [id, entry] of this.trainMeshes) {
+    // Remove inactive trains
+    for (const id of this.trainMap.keys()) {
       if (!activeIds.has(id)) {
-        this.group.remove(entry.mesh);
-        this.group.remove(entry.glow);
-        entry.mesh.geometry.dispose();
-        entry.mesh.material.dispose();
-        entry.glow.geometry.dispose();
-        entry.glow.material.dispose();
-        this.trainMeshes.delete(id);
+        this.trainMap.delete(id);
       }
     }
 
-    // Animate positions
-    for (const entry of this.trainMeshes.values()) {
-      // Lerp toward target
-      entry.currentPos.lerp(entry.targetPos, Math.min(1, dt * 3));
-      entry.mesh.position.copy(entry.currentPos);
-      entry.glow.position.set(entry.currentPos.x, entry.currentPos.y - 0.1, entry.currentPos.z);
-
-      // Pulse effect for delayed trains
+    // Interpolate positions and build output
+    const result = [];
+    for (const entry of this.trainMap.values()) {
+      entry.currentPos = lerpCoord(entry.currentPos, entry.targetPos, dt * LERP_FACTOR);
       entry.time += dt;
-      if (entry.data.delayMins > 0) {
-        const pulse = 0.15 + 0.15 * Math.sin(entry.time * PULSE_SPEED);
-        entry.glow.material.opacity = pulse;
-        entry.glow.scale.setScalar(1.0 + 0.3 * Math.sin(entry.time * PULSE_SPEED));
-      } else {
-        entry.glow.material.opacity = 0.15;
-      }
-    }
-  }
 
-  /** Raycast against train meshes. Returns data of closest hit or null. */
-  raycast(mouse, camera) {
-    this.raycaster.setFromCamera(mouse, camera);
-    const meshes = Array.from(this.trainMeshes.values()).map(e => e.mesh);
-    const hits = this.raycaster.intersectObjects(meshes);
-    if (hits.length > 0) {
-      const serviceId = hits[0].object.userData.serviceId;
-      const entry = this.trainMeshes.get(serviceId);
-      return entry?.data ?? null;
+      result.push({
+        ...entry.data,
+        _pos: entry.currentPos,
+        _time: entry.time,
+        _trail: [...entry.trail, entry.currentPos],
+      });
     }
-    return null;
+
+    return result;
   }
 
   getTrainCount() {
-    return this.trainMeshes.size;
+    return this.trainMap.size;
   }
+}
+
+/**
+ * Create the Deck.gl PathLayer for comet trail tails behind trains.
+ */
+export function createTrainTrailLayer(trainData) {
+  // Build per-segment data with fading opacity
+  const segments = [];
+  for (const train of trainData) {
+    if (!train._trail || train._trail.length < 2) continue;
+    const rgb = parseColor(train.operatorColor);
+    const trail = train._trail;
+    const len = trail.length;
+    for (let i = 0; i < len - 1; i++) {
+      const t = (i + 1) / len; // 0 at tail → 1 at head
+      segments.push({
+        path: [trail[i], trail[i + 1]],
+        color: [...rgb, Math.round(t * t * 180)],
+        width: 1 + t * 3, // thin tail → thick head
+      });
+    }
+  }
+
+  return new deck.PathLayer({
+    id: "train-trails",
+    data: segments,
+    getPath: (d) => d.path,
+    getColor: (d) => d.color,
+    getWidth: (d) => d.width,
+    widthUnits: "pixels",
+    widthMinPixels: 1,
+    widthMaxPixels: 6,
+    capRounded: true,
+    jointRounded: true,
+    updateTriggers: {
+      getPath: segments.length,
+      getColor: segments.length,
+      getWidth: segments.length,
+    },
+  });
+}
+
+/**
+ * Create a glow ring layer behind each train head.
+ */
+export function createTrainGlowLayer(trainData) {
+  return new deck.ScatterplotLayer({
+    id: "train-glow",
+    data: trainData,
+    getPosition: (d) => d._pos,
+    getRadius: 600,
+    getFillColor: (d) => {
+      const rgb = parseColor(d.operatorColor);
+      return [...rgb, 50];
+    },
+    radiusUnits: "meters",
+    radiusMinPixels: 8,
+    radiusMaxPixels: 24,
+    updateTriggers: {
+      getPosition: trainData.length,
+    },
+  });
+}
+
+/**
+ * Create the Deck.gl ScatterplotLayer for train dots.
+ * @param {Array} trainData — interpolated train objects from TrainRenderer.update()
+ * @param {Function} onClick — callback when a train is clicked
+ * @returns {deck.ScatterplotLayer}
+ */
+export function createTrainLayer(trainData, onClick) {
+  return new deck.ScatterplotLayer({
+    id: "trains",
+    data: trainData,
+    getPosition: (d) => d._pos,
+    getRadius: (d) => {
+      // Pulse delayed trains
+      if (d.delayMins > 0) {
+        return 300 + 150 * Math.sin(d._time * PULSE_SPEED);
+      }
+      return 300;
+    },
+    getFillColor: (d) => {
+      const rgb = parseColor(d.operatorColor);
+      return [...rgb, 230];
+    },
+    radiusUnits: "meters",
+    radiusMinPixels: 4,
+    radiusMaxPixels: 16,
+    pickable: true,
+    onClick: (info) => {
+      if (info.object && onClick) onClick(info.object);
+    },
+    autoHighlight: true,
+    highlightColor: [0, 255, 204, 120],
+    onHover: () => {},  // enable hover detection for cursor change
+    updateTriggers: {
+      getPosition: trainData.length, // force update each frame
+      getRadius: trainData.length,
+    },
+    transitions: {
+      getPosition: { duration: 0 },
+    },
+  });
 }

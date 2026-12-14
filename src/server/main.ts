@@ -2,6 +2,7 @@ import { Application, Router } from "@oak/oak";
 import { fromFileUrl } from "jsr:@std/path";
 import { MockDataProvider } from "./mock-provider.ts";
 import { RailDataProvider } from "./raildata-provider.ts";
+import { TrackNetwork } from "./track-network.ts";
 import type { Station, TrainDataProvider } from "./data-provider.ts";
 
 // Resolve project root (two levels up from src/server/)
@@ -28,7 +29,35 @@ const stationsData: Station[] = JSON.parse(
 const routesData = JSON.parse(
   await Deno.readTextFile(`${projectRoot}data/wales-routes.json`),
 );
-// Coastline loaded later
+
+// ── Load map data ─────────────────────────────
+let coastlineData: any;
+let railwaysData: any;
+let railwaysHiresData: any;
+try {
+  const coastlineText = await Deno.readTextFile(`${projectRoot}data/uk-coastline.json`);
+  coastlineData = JSON.parse(coastlineText);
+  
+  // NWR Track Model — low-res for overview, high-res for close zoom
+  const railwaysText = await Deno.readTextFile(`${projectRoot}data/nwr-tracks-render.json`);
+  railwaysData = JSON.parse(railwaysText);
+  console.log(`📍 Loaded NWR track data (render): ${railwaysData.length} lines`);
+
+  const railwaysHiresText = await Deno.readTextFile(`${projectRoot}data/nwr-tracks.json`);
+  railwaysHiresData = JSON.parse(railwaysHiresText);
+  const hiresFeatures = railwaysHiresData.type === "FeatureCollection"
+    ? railwaysHiresData.features.map((f: any) => f.geometry.coordinates)
+    : railwaysHiresData;
+  console.log(`📍 Loaded NWR track data (full): ${hiresFeatures.length} lines`);
+} catch (e) {
+  console.error("Failed to load map data:", e);
+}
+
+// ── Build track network for position snapping ──
+const hiresLines = railwaysHiresData?.type === "FeatureCollection"
+  ? railwaysHiresData.features.map((f: any) => f.geometry.coordinates)
+  : (railwaysHiresData ?? []);
+const trackNetwork = new TrackNetwork(hiresLines, stationsData);
 
 
 // ── Initialise data provider ──────────────────
@@ -39,35 +68,20 @@ if (providerMode === "live") {
   const apiKey = Deno.env.get("RDM_API_KEY");
   if (!apiKey || apiKey === "your-api-key-here") {
     console.error("❌ DATA_PROVIDER=live but RDM_API_KEY is not set. Falling back to mock.");
-    provider = new MockDataProvider(stationsData, routesData);
+    provider = new MockDataProvider(stationsData, routesData, trackNetwork);
   } else {
     const baseUrl = Deno.env.get("RDM_BASE_URL"); // optional override
-    const rdm = new RailDataProvider(apiKey, stationsData, baseUrl || undefined);
+    const rdm = new RailDataProvider(apiKey, stationsData, baseUrl || undefined, trackNetwork);
     rdm.startPolling();
     provider = rdm;
     console.log("🟢 Using LIVE data via Rail Data Marketplace REST API");
   }
 } else {
-  provider = new MockDataProvider(stationsData, routesData);
+  provider = new MockDataProvider(stationsData, routesData, trackNetwork);
   console.log("🟡 Using MOCK data provider");
 }
 
 const router = new Router();
-
-// Load UK Data
-let coastlineData: any;
-let railwaysData: any;
-try {
-  const coastlineText = await Deno.readTextFile(`${projectRoot}data/uk-coastline.json`);
-  coastlineData = JSON.parse(coastlineText);
-  
-  // NWR Track Model — pre-processed array of line coordinate arrays
-  const railwaysText = await Deno.readTextFile(`${projectRoot}data/nwr-tracks-render.json`);
-  railwaysData = JSON.parse(railwaysText);
-  console.log(`📍 Loaded NWR track data: ${railwaysData.length} lines`);
-} catch (e) {
-  console.error("Failed to load map data:", e);
-}
 
 // ── API Routes ────────────────────────────────────
 
@@ -107,7 +121,48 @@ router.get("/api/coastline", (ctx) => {
 });
 
 router.get("/api/railways", (ctx) => {
-  ctx.response.body = railwaysData;
+  const detail = ctx.request.url.searchParams.get("detail");
+  ctx.response.body = detail === "high" ? railwaysHiresData : railwaysData;
+});
+
+router.get("/api/route", (ctx) => {
+  const stopsParam = ctx.request.url.searchParams.get("stops");
+  if (!stopsParam) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Missing 'stops' query parameter (comma-separated CRS codes)" };
+    return;
+  }
+  const crsList = stopsParam.split(",").map((s: string) => s.trim().toUpperCase());
+  if (crsList.length < 2) {
+    ctx.response.body = { path: [], stops: [] };
+    return;
+  }
+
+  const stationMap = new Map(stationsData.map((s) => [s.crs, s]));
+  const allPoints: [number, number][] = [];
+  const stops: { lng: number; lat: number }[] = [];
+
+  for (const crs of crsList) {
+    const stn = stationMap.get(crs);
+    if (stn) stops.push({ lng: stn.lng, lat: stn.lat });
+  }
+
+  for (let i = 0; i < crsList.length - 1; i++) {
+    const seg = trackNetwork.getPath(crsList[i], crsList[i + 1]);
+    if (seg) {
+      const start = allPoints.length > 0 ? 1 : 0;
+      for (let j = start; j < seg.length; j++) allPoints.push(seg[j]);
+    } else {
+      const a = stationMap.get(crsList[i]);
+      const b = stationMap.get(crsList[i + 1]);
+      if (a && b) {
+        if (allPoints.length === 0) allPoints.push([a.lng, a.lat]);
+        allPoints.push([b.lng, b.lat]);
+      }
+    }
+  }
+
+  ctx.response.body = { path: allPoints, stops };
 });
 
 // ── Application ───────────────────────────────────

@@ -5,6 +5,17 @@ export class UIController {
     // Clock
     this.clockEl = document.getElementById("clock");
     this.trainCountEl = document.getElementById("train-count");
+    this.liveBadge = document.getElementById("live-badge");
+
+    // Show Trains toggle
+    this.showTrainsBtn = document.getElementById("show-trains-toggle");
+    this.showTrains = false; // default off
+    this.showTrainsBtn.addEventListener("click", () => {
+      this.showTrains = !this.showTrains;
+      this.showTrainsBtn.classList.toggle("active", this.showTrains);
+      this._updateFilterDisabled();
+      this._emit("showTrainsChange", this.showTrains);
+    });
 
     // Search
     this.searchInput = document.getElementById("search-input");
@@ -12,8 +23,16 @@ export class UIController {
     this.stations = [];
 
     // Filters
+    this.filterPanel = document.getElementById("filter-panel");
+    this.filterPanel.classList.add("disabled");
     this.filterList = document.getElementById("filter-list");
     this.operatorFilter = null; // null = show all
+
+    // Collapse toggle
+    document.getElementById("filter-toggle").addEventListener("click", () => {
+      this.filterPanel.classList.toggle("open");
+      this.filterList.classList.toggle("collapsed");
+    });
 
     // Detail panel
     this.detailPanel = document.getElementById("detail-panel");
@@ -72,6 +91,7 @@ export class UIController {
       this.timeLiveBtn.classList.add("active");
       this.simTimeMinutes = Number(this.timeSlider.value);
       this._updateTimeDisplay();
+      this._updateLiveBadge();
       this._emit("timeChange", this.simTimeMinutes);
     });
     this.timeSpeedSelect.addEventListener("change", () => {
@@ -84,14 +104,38 @@ export class UIController {
   }
 
   setupFilters(operators) {
+    // Preserve existing checked state when list is rebuilt
+    const prevState = new Map();
+    for (const cb of this.filterList.querySelectorAll("input[type=checkbox]")) {
+      prevState.set(cb.dataset.operator, cb.checked);
+    }
+
     this.filterList.innerHTML = "";
-    this.operatorFilter = null;
+
+    // Select All toggle
+    const selectAllLabel = document.createElement("label");
+    selectAllLabel.className = "select-all";
+    const selectAllCb = document.createElement("input");
+    selectAllCb.type = "checkbox";
+    selectAllCb.checked = true;
+    selectAllCb.id = "filter-select-all";
+    selectAllLabel.appendChild(selectAllCb);
+    selectAllLabel.appendChild(document.createTextNode(" Select All"));
+    this.filterList.appendChild(selectAllLabel);
+
+    selectAllCb.addEventListener("change", () => {
+      const checked = selectAllCb.checked;
+      for (const cb of this.filterList.querySelectorAll("input[type=checkbox]:not(#filter-select-all)")) {
+        cb.checked = checked;
+      }
+      this._onFilterChange();
+    });
 
     for (const op of operators) {
       const label = document.createElement("label");
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
-      checkbox.checked = true;
+      checkbox.checked = prevState.has(op.code) ? prevState.get(op.code) : true;
       checkbox.dataset.operator = op.code;
 
       const dot = document.createElement("span");
@@ -105,11 +149,24 @@ export class UIController {
 
       checkbox.addEventListener("change", () => this._onFilterChange());
     }
+
+    this._onFilterChange();
+    this._updateFilterDisabled();
+  }
+
+  _updateFilterDisabled() {
+    const disabled = !this.showTrains;
+    for (const cb of this.filterList.querySelectorAll("input[type=checkbox]")) {
+      cb.disabled = disabled;
+    }
+    this.filterPanel.classList.toggle("disabled", disabled);
   }
 
   _onFilterChange() {
-    const checkboxes = this.filterList.querySelectorAll("input[type=checkbox]");
+    const checkboxes = this.filterList.querySelectorAll("input[type=checkbox]:not(#filter-select-all)");
     const all = Array.from(checkboxes).every((cb) => cb.checked);
+    const selectAllCb = document.getElementById("filter-select-all");
+    if (selectAllCb) selectAllCb.checked = all;
     if (all) {
       this.operatorFilter = null;
     } else {
@@ -166,6 +223,7 @@ export class UIController {
     this.simTimeMinutes = this._currentMinutes();
     this.timeSlider.value = this.simTimeMinutes;
     this._updateTimeDisplay();
+    this._updateLiveBadge();
     this._emit("timeChange", null); // null = live
   }
 
@@ -259,10 +317,11 @@ export class UIController {
       const departures = await resp.json();
 
       let html = `<div class="departure-board">
-        <h2>${this._escapeHtml(stationName)}</h2>`;
+        <h2>${this._escapeHtml(stationName)}</h2>
+        <div class="board-cols"><span>Time</span><span>Destination</span><span>Status</span></div>`;
 
       if (departures.length === 0) {
-        html += `<p style="color:#666;font-size:13px">No departures in the next 90 minutes</p>`;
+        html += `<p style="color:#555;font-size:13px;padding:14px 18px">No departures in the next 90 minutes</p>`;
       }
 
       for (const dep of departures) {
@@ -300,6 +359,12 @@ export class UIController {
   }
 
   // ── Helpers ────────────────────────────────
+
+  _updateLiveBadge() {
+    if (this.liveBadge) {
+      this.liveBadge.classList.toggle("hidden", !this.isLive);
+    }
+  }
 
   _currentMinutes() {
     const now = new Date();

@@ -6,6 +6,7 @@ import type {
   TrainDataProvider,
   TrainService,
 } from "./data-provider.ts";
+import type { TrackNetwork } from "./track-network.ts";
 
 interface RouteDefinition {
   id: string;
@@ -22,12 +23,14 @@ export class MockDataProvider implements TrainDataProvider {
   private stations: Station[];
   private stationMap: Map<string, Station>;
   private routes: RouteDefinition[];
+  private trackNetwork: TrackNetwork | null;
   private generatedServices: Map<string, TrainService> = new Map();
 
-  constructor(stations: Station[], routes: RouteDefinition[]) {
+  constructor(stations: Station[], routes: RouteDefinition[], trackNetwork?: TrackNetwork) {
     this.stations = stations;
     this.stationMap = new Map(stations.map((s) => [s.crs, s]));
     this.routes = routes;
+    this.trackNetwork = trackNetwork ?? null;
   }
 
   getStations(): Station[] {
@@ -164,17 +167,24 @@ export class MockDataProvider implements TrainDataProvider {
         segProgress = Math.max(0, Math.min(1, segProgress));
       }
 
-      // Interpolate lat/lng
-      const lat = fromStn.lat + (toStn.lat - fromStn.lat) * segProgress;
-      const lng = fromStn.lng + (toStn.lng - fromStn.lng) * segProgress;
+      // Interpolate lat/lng — track-snapped when possible
+      const pos = this.trackNetwork
+        ? this.trackNetwork.interpolate(
+            fromCrs, toCrs, segProgress,
+            fromStn.lat, fromStn.lng, toStn.lat, toStn.lng,
+          )
+        : null;
+      const lat = pos ? pos.lat : fromStn.lat + (toStn.lat - fromStn.lat) * segProgress;
+      const lng = pos ? pos.lng : fromStn.lng + (toStn.lng - fromStn.lng) * segProgress;
 
       // Overall progress
       const totalDuration = lastArrive - firstDepart;
       const progress = totalDuration > 0 ? (now - firstDepart) / totalDuration : 0;
 
       // Bearing
-      const bearing = Math.atan2(toStn.lng - fromStn.lng, toStn.lat - fromStn.lat) *
-        (180 / Math.PI);
+      const bearing = pos
+        ? pos.bearing
+        : Math.atan2(toStn.lng - fromStn.lng, toStn.lat - fromStn.lat) * (180 / Math.PI);
 
       const route = this.routes.find((r) => r.id === service.routeId);
 
